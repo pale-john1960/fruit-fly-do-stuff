@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fruit Fly Do Stuff — a real fly-brain subcircuit learns Maze, Bicycle &amp; Dino</title>
+<style>
+  :root { color-scheme: dark; --panel:#1b1e2a; --panel2:#232636; --line:#343950; --text:#eef; --muted:#aab; --accent:#ffd166; --green:#66ffa9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#12141d; color:var(--text); }
+  header { padding:18px 22px 6px; max-width:1180px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  h1 .fly { font-size:24px; }
+  .sub { color:var(--muted); margin:0 0 12px; font-size:14px; line-height:1.5; }
+  .sub b { color:var(--accent); }
+  main { max-width:1180px; margin:0 auto; padding:0 22px 30px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; margin-right:2px; }
+  button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:14px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:var(--accent); color:#221; border-color:var(--accent); font-weight:600; }
+  button.on { background:var(--green); color:#122; border-color:var(--green); font-weight:600; }
+  button.primary { background:var(--accent); color:#221; font-weight:600; }
+  input[type=range] { accent-color: var(--accent); }
+  .layout { display:grid; grid-template-columns: 1fr 330px; gap:14px; margin-top:10px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; }
+  #scene { width:100%; height:520px; display:block; border-radius:10px; background:#000; }
+  .side { display:flex; flex-direction:column; gap:14px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat { background:var(--panel2); border-radius:10px; padding:8px 10px; }
+  .stat .k { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .stat .v { font-size:19px; font-weight:650; margin-top:2px; }
+  .stat .v.small { font-size:12.5px; font-weight:500; }
+  #brain-canvas, #chart-canvas { width:100%; display:block; background:#14161f; border-radius:10px; }
+  #status { font-size:13.5px; line-height:1.55; color:var(--text); background:var(--panel2); border-left:3px solid var(--accent); border-radius:8px; padding:9px 11px; }
+  .note { font-size:12.5px; color:var(--muted); line-height:1.55; }
+  .note b { color:var(--text); }
+  footer { max-width:1180px; margin:0 auto; padding:0 22px 26px; color:var(--muted); font-size:12.5px; line-height:1.6; }
+  a { color:var(--accent); }
+  label.file { display:inline-block; }
+  label.file input { display:none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<header>
+  <h1><span class="fly">🪰</span> Fruit Fly Do Stuff</h1>
+  <p class="sub">
+    A brain built from the <b>real fruit-fly connectome</b> (FlyWire FAFB v783 — 139,255 neurons, ~54.5M synapses, open data)
+    learns to <b>solve a maze</b>, <b>ride a bicycle</b> and <b>play Dino</b>, generation by generation, right in your browser.
+    Reward keeps a brain; punishment removes it. Everything it learns can be <b>exported to a file and loaded back</b>.
+    Honest details in <a href="docs/HOW_IT_WORKS.md">How it works</a>.
+  </p>
+</header>
+<main>
+  <div class="row">
+    <span class="label">Task</span>
+    <button data-task="maze" class="active">🧩 Solve the Maze</button>
+    <button data-task="bicycle">🚲 Ride the Bicycle</button>
+    <button data-task="dino">🦖 Play Dino</button>
+  </div>
+  <div class="row">
+    <span class="label">Brain</span>
+    <button data-mode="flywire" class="active">🪰 FlyWire-derived (real fly structure)</button>
+    <button data-mode="scratch">🎲 From scratch (no fly structure)</button>
+    <span class="note" id="brain-info"></span>
+  </div>
+  <div class="row">
+    <button id="btn-train" class="primary">▶ Train</button>
+    <span class="label">Speed</span>
+    <input id="speed" type="range" min="0" max="6" value="3">
+    <button id="btn-export">⬇ Export brain (.json)</button>
+    <label class="file"><button onclick="this.parentElement.querySelector('input').click(); return false;">⬆ Import brain</button><input id="file-import" type="file" accept=".json,application/json"></label>
+    <button id="btn-reset">↺ Reset brain</button>
+  </div>
+  <p id="status"></p>
+  <div class="layout">
+    <div class="card">
+      <canvas id="scene"></canvas>
+      <p class="note" style="margin:10px 2px 0">You are watching the <b>current champion brain</b> play live. Training runs in generations behind the scenes; each new champion takes over the stage automatically.</p>
+    </div>
+    <div class="side">
+      <div class="card stats">
+        <div class="stat"><div class="k">Generation</div><div class="v" id="stat-gen">0</div></div>
+        <div class="stat"><div class="k">Best fitness ever</div><div class="v" id="stat-best">—</div></div>
+        <div class="stat" style="grid-column:1/-1"><div class="k">Last generation</div><div class="v small" id="stat-last">—</div></div>
+      </div>
+      <div class="card">
+        <div class="label" style="margin-bottom:6px">Brain activity (champion, live)</div>
+        <canvas id="brain-canvas" width="300" height="170"></canvas>
+      </div>
+      <div class="card">
+        <div class="label" style="margin-bottom:6px">Learning curve</div>
+        <canvas id="chart-canvas" width="300" height="90"></canvas>
+      </div>
+      <div class="card">
+        <div class="label" style="margin-bottom:6px">About this brain</div>
+        <p class="note" id="mode-note" style="margin:0"></p>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>
+  Data &amp; credit: FlyWire Consortium, <i>Neuronal wiring diagram of an adult brain</i>, Nature 2024 (Dorkenwald et al.) — connectome
+  <a href="https://codex.flywire.ai">Codex</a> / Zenodo 10676866, CC BY 4.0. Neuron model inspired by Shiu et al., Nature 2024.
+  Community demos this project learned from: Xenova's <i>Neural Canvas</i> (MaleCNS in the browser), cobanov's <i>Fly Dino</i> and the
+  <i>fly-brain (bike)</i> project — all of which, like this one, keep the real wiring's structure and train a small part on top.
+  Run the verification suite with <code>node tests/run_tests.mjs</code>.
+</footer>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
